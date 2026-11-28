@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const MAX_MESSAGE_LENGTH = 2000;
+const MAX_MESSAGE_LENGTH = 500;
 const MIN_INTERVAL_MS = 600;
 const SESSION_TTL_MS = 30 * 60 * 1000;
 const MAX_HISTORY = 30;
@@ -14,7 +14,7 @@ const MAX_HISTORY = 30;
 // Almacén en memoria aislado por sesión
 const sessions = new Map();
 
-app.use(express.json({ limit: '50kb' }));
+app.use(express.json({ limit: '10kb' }));
 
 // Servir archivos estáticos desde public/ y respaldo en raíz
 const publicDir = path.join(__dirname, 'public');
@@ -95,7 +95,7 @@ function isOutOfDomain(text) {
   return hasMathKeywords || hasMathExpression || hasGeoKeywords;
 }
 
-function classifyAndRespond(message, session, meta = {}) {
+function classifyAndRespond(message, session) {
   const m = message.toLowerCase().trim();
 
   // Respuesta corta para confirmaciones o saludos simples
@@ -126,21 +126,6 @@ function classifyAndRespond(message, session, meta = {}) {
     );
   }
 
-  // Módulo de recuperación de contraseña / cuenta bloqueada
-  if (
-    /\b(olvide|olvidar|recuperar|restablecer|cambiar|bloqueo|bloqueada|bloqueado|contrasena|contraseña|password|correo de recuperacion)\b/.test(
-      m
-    )
-  ) {
-    session.lastCategory = 'password_recovery';
-    return (
-      'Ayuda con Contraseña y Cuenta Bloqueada:\n' +
-      '1. Usa la opción "¿Olvidaste tu contraseña?" en el acceso y revisa tu bandeja de entrada o correo no deseado (spam).\n' +
-      '2. Si tu cuenta se bloqueó por varios intentos, espera unos minutos antes de volver a intentar.\n' +
-      '3. Si no te llega el enlace o sigue bloqueada, repórtalo a Sistemas / TI con tu matrícula y nombre completo.'
-    );
-  }
-
   // Módulo 1: Infraestructura / Caídas / Errores 5xx
   if (
     /\b(caida|caido|cayo|no carga|no abre|500|502|503|504|bad gateway|gateway timeout|servidor|cloud|instancia|saturad|lento|lenta|no jala)\b/.test(
@@ -158,7 +143,7 @@ function classifyAndRespond(message, session, meta = {}) {
 
   // Módulo 2: Autenticación / Permisos / 4xx / SSL / CORS
   if (
-    /\b(login|iniciar sesion|sesion|usuario|matricula|token|401|403|419|unauthorized|forbidden|ssl|certificado|cors|acceso)\b/.test(
+    /\b(login|iniciar sesion|sesion|contrasena|password|usuario|matricula|token|401|403|419|unauthorized|forbidden|ssl|certificado|cors|bloquead|acceso)\b/.test(
       m
     )
   ) {
@@ -186,41 +171,9 @@ function classifyAndRespond(message, session, meta = {}) {
     );
   }
 
-  // Módulo de inscripción / alta a cursos
-  if (
-    /\b(inscribir|inscribirme|inscripcion|curso|cursos|matricular|matricularme|alta|darme de alta|clase|clases)\b/.test(
-      m
-    )
-  ) {
-    session.lastCategory = 'course_enrollment';
-    return (
-      'Ayuda para Inscripción a Cursos:\n' +
-      '1. El curso tal vez está cerrado temporalmente; deja que tu profesor lo active.\n' +
-      '2. Pregúntale a tu profesor la contraseña en caso de tener.\n' +
-      '3. El curso aún no está activado para poderse dar de alta.'
-    );
-  }
-
-  // Módulo de entrega / subida de actividades
-  if (
-    /\b(subir|act|activ|actividad|actividades|archivo|archivos|adjuntar|entregar|entrega|evidencia|evidencias)\b/.test(
-      m
-    )
-  ) {
-    session.lastCategory = 'assignments_upload';
-    return (
-      'Ayuda para Subir Actividades:\n' +
-      'Para orientarte mejor, ¿qué te pasa exactamente al intentar subirla? (¿Te marca error, se queda cargando, ya cerró la entrega o no te deja seleccionar archivo?)\n\n' +
-      'Mientras tanto, revisa esto:\n' +
-      '1. Formato y peso: confirma que el archivo cumpla con el formato solicitado (por ejemplo, PDF o el indicado por tu docente) y no supere el límite de tamaño.\n' +
-      '2. Fecha y sesión: verifica que la actividad siga habilitada en el periodo activo y que tu sesión no haya caducado.\n' +
-      '3. Cierre y prueba rápida: cierra el archivo si lo tienes abierto en otro programa, recarga con Ctrl + F5 o prueba en otra pestaña/red.'
-    );
-  }
-
   // Módulo 4: Académico / Plataforma escolar / Trámites
   if (
-    /\b(materia|materias|calificacion|calificaciones|boleta|horario|reinscripcion|tarea|examen|moodle|plataforma|portal|escolar|404)\b/.test(
+    /\b(materia|materias|calificacion|calificaciones|boleta|horario|inscripcion|reinscripcion|tarea|examen|moodle|plataforma|portal|escolar|404)\b/.test(
       m
     )
   ) {
@@ -230,18 +183,6 @@ function classifyAndRespond(message, session, meta = {}) {
       '1. Revisa el periodo o ciclo activo seleccionado en la plataforma.\n' +
       '2. Si no ves materias, calificaciones o te marca 404 en un módulo específico, confirma con Control Escolar o coordinación académica.\n' +
       '3. Si el error ocurre al subir archivos o guardar formularios, revisa el formato y peso del archivo.'
-    );
-  }
-
-  // Si se adjuntó captura/archivo pero el texto detectado no coincidió con una regla específica
-  if (meta.attachmentName) {
-    session.lastCategory = 'attachment_review';
-    const extracto = meta.extractedText
-      ? `\nTexto detectado en el adjunto: "${meta.extractedText.slice(0, 180).replace(/\s+/g, ' ')}"`
-      : '\nArchivo recibido (documento o captura sin texto extraído).';
-    return (
-      `Análisis de archivo (${meta.attachmentName}):${extracto}\n` +
-      'Para darte una solución exacta, dime qué mensaje de error se ve en la pantalla o en qué módulo ocurre (acceso, inscripción, entrega de actividad o red).'
     );
   }
 
@@ -273,7 +214,7 @@ function handleChatRequest(req, res) {
 
     const trimmed = rawMessage.trim();
     if (!trimmed) {
-      return res.status(400).json({ error: 'Escribe un mensaje o adjunta un archivo antes de enviar.' });
+      return res.status(400).json({ error: 'Escribe un mensaje antes de enviar.' });
     }
 
     const message = trimmed.slice(0, MAX_MESSAGE_LENGTH);
@@ -287,10 +228,7 @@ function handleChatRequest(req, res) {
     }
     session.lastMessageAt = now;
 
-    const reply = classifyAndRespond(message, session, {
-      attachmentName: typeof body.attachmentName === 'string' ? body.attachmentName : null,
-      extractedText: typeof body.extractedText === 'string' ? body.extractedText : null
-    });
+    const reply = classifyAndRespond(message, session);
 
     session.history.push(
       { role: 'user', text: message, at: now },
