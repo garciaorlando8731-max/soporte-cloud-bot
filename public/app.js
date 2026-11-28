@@ -12,7 +12,7 @@ const chipButtons = document.querySelectorAll('.chip-btn');
 const REQUEST_TIMEOUT_MS = 35000;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const WELCOME_TEXT =
-  '👋 Hola. Si la plataforma escolar presenta fallas o caídas imprevistas, escribe tu problema o adjunta una captura/archivo aquí para recibir asistencia automática.';
+  '👋 Hola / Hello. Escribe tu duda o problema en español o inglés (accesos, cursos, maestros, papás, archivos o red) y te ayudo.';
 
 let sessionId = localStorage.getItem('soporte_session_id') || null;
 let estaEnviando = false;
