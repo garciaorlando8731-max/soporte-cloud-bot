@@ -5,8 +5,8 @@ const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite').trim();
 
 const MAX_MESSAGE_LENGTH = 2000;
 const MIN_INTERVAL_MS = 600;
@@ -384,6 +384,7 @@ async function consultarApiExterna(message, session, meta = {}) {
   const promptParts = [
     recentHistory ? `Contexto reciente:\n${recentHistory}` : '',
     meta.attachmentName ? `Archivo adjunto: ${meta.attachmentName}` : '',
+    meta.extractedText ? `Texto extraído: ${String(meta.extractedText).slice(0, 2000)}` : '',
     `Mensaje actual: ${message}`
   ]
     .filter(Boolean)
@@ -391,11 +392,14 @@ async function consultarApiExterna(message, session, meta = {}) {
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     GEMINI_MODEL
-  )}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  )}:generateContent`;
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': GEMINI_API_KEY
+    },
     body: JSON.stringify({
       systemInstruction: {
         parts: [{ text: systemInstruction }]
@@ -415,7 +419,8 @@ async function consultarApiExterna(message, session, meta = {}) {
   });
 
   if (!response.ok) {
-    throw new Error(`API externa respondió con HTTP ${response.status}`);
+    const errorBody = await response.text().catch(() => '');
+    throw new Error(`API externa respondió con HTTP ${response.status}: ${errorBody}`);
   }
 
   const data = await response.json();
